@@ -1,4 +1,3 @@
-"""Export trusted Flat joblib pipelines to portable IPQ2 RF binary models."""
 import argparse
 import struct
 import shutil
@@ -22,7 +21,7 @@ def load_model(path, task, config, mag):
     full_names = feature_names({d: list(MODALITIES) for d in DEVICES})
     indices = artifact['feature_indices']
     if (artifact['feature_names'] != names or model.n_features_in_ != len(names)
-            or labels != list(artifact['model_classes']) or set(labels) != TASK_CLASSES[task]
+            or labels != list(artifact['classes']) or set(labels) != TASK_CLASSES[task]
             or any(i < 0 or i >= len(full_names) for i in indices)
             or [full_names[i] for i in indices] != names):
         raise ValueError(f'Incompatible features or classes: {path}')
@@ -54,9 +53,7 @@ def export(model, path):
                 if leaves[i]:
                     ints(-1)
                     values = tree.value[i,0].astype(np.float64)
-                    # Modern sklearn stores normalized leaf probabilities; older versions store counts.
-                    # Use predict_proba on the raw tree's own values semantics.
-                    values = values if np.isclose(values.sum(),1,rtol=0,atol=1e-12) else values / values.sum()
+                    values /= values.sum()
                     nonzero = np.flatnonzero(values)
                     ints(len(nonzero))
                     for c in nonzero:
@@ -69,9 +66,9 @@ def export(model, path):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--models-dir',type=Path,default=Path(__file__).resolve().parent/'models')
-    p.add_argument('--output-dir',type=Path,default=Path(__file__).resolve().parent/'models',help='Destination for server RF models')
-    p.add_argument('--client-dir',type=Path,default=Path(__file__).resolve().parent.parent/'client')
+    p.add_argument('--models-dir',type=Path,required=True)
+    p.add_argument('--output-dir',type=Path,required=True,help='Destination for server RF models')
+    p.add_argument('--client-dir',type=Path,required=True)
     args=p.parse_args()
     count=0
     for path in sorted(args.models_dir.rglob('flat.joblib')):
